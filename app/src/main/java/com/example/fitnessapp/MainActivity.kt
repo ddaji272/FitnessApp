@@ -21,6 +21,11 @@ import com.google.ai.client.generativeai.GenerativeModel
 import com.google.ai.client.generativeai.type.content
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+// --- THÊM 2 DÒNG IMPORT NÀY ĐỂ KẾT NỐI ĐỒNG HỒ ---
+import com.google.android.gms.wearable.PutDataMapRequest
+import com.google.android.gms.wearable.Wearable
+
 class MainActivity : AppCompatActivity() {
 
     private lateinit var tvStepCount: TextView
@@ -93,22 +98,18 @@ class MainActivity : AppCompatActivity() {
     private fun checkAndRequestPermissions() {
         val permissionsToRequest = mutableListOf<String>()
 
-        // Quyền theo dõi thể chất (Activity Recognition) từ Android 10
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             permissionsToRequest.add(Manifest.permission.ACTIVITY_RECOGNITION)
         }
 
-        // Quyền gửi thông báo (Post Notifications) từ Android 13
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
         }
 
-        // Lọc ra những quyền chưa được người dùng cấp
         val notGranted = permissionsToRequest.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
 
-        // Nếu chưa cấp, hiện bảng hỏi người dùng
         if (notGranted.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, notGranted.toTypedArray(), 100)
         }
@@ -130,6 +131,10 @@ class MainActivity : AppCompatActivity() {
                         currentPointsGlobal = points
                         val formattedCal = String.format("%.2f", calories)
                         tvCalories.text = "🔥 Calo: $formattedCal kcal | 🏆 Điểm: $points"
+
+                        // --- ĐÃ THÊM LỆNH GỌI HÀM ĐỂ BẮN DỮ LIỆU SANG ĐỒNG HỒ ---
+                        sendDataToWatch(currentStepsGlobal, calories, points)
+
                     }.execute(currentStepsGlobal)
                 }
                 delay(1000)
@@ -152,6 +157,19 @@ class MainActivity : AppCompatActivity() {
                 btnGetAiAdvice.isEnabled = true
             }
         }
+    }
+
+    // --- ĐÃ THÊM HÀM ĐÓNG GÓI VÀ BẮN DỮ LIỆU ---
+    private fun sendDataToWatch(steps: Int, calories: Double, points: Int) {
+        val putDataReq = PutDataMapRequest.create("/fitness_data").run {
+            dataMap.putInt("steps", steps)
+            dataMap.putDouble("calories", calories)
+            dataMap.putInt("points", points)
+            // Gắn timestamp để máy hiểu đây là dữ liệu mới
+            dataMap.putLong("timestamp", System.currentTimeMillis())
+            asPutDataRequest()
+        }
+        Wearable.getDataClient(this).putDataItem(putDataReq)
     }
 
     override fun onDestroy() {
